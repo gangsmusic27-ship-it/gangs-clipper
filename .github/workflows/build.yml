@@ -1,0 +1,138 @@
+name: Build GANGS CLIPPER
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS Universal (VST3 + AU)
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build and check curve
+        run: |
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+
+      - name: Build and verify macOS installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          products="build/GangsClipper_artefacts/Release"
+          vst3="$products/VST3/GANGS CLIPPER.vst3"
+          au="$products/AU/GANGS CLIPPER.component"
+          root="build/pkg-root"
+          vst3_dest="$root/Library/Audio/Plug-Ins/VST3/GANGS CLIPPER.vst3"
+          au_dest="$root/Library/Audio/Plug-Ins/Components/GANGS CLIPPER.component"
+          installer="dist/GANGS_CLIPPER_Installer.pkg"
+
+          test -s "$vst3/Contents/Resources/moduleinfo.json"
+          for bundle in "$vst3" "$au"; do
+            exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")"
+            lipo -verify_arch x86_64 arm64 "$bundle/Contents/MacOS/$exe"
+          done
+
+          mkdir -p "$(dirname "$vst3_dest")" "$(dirname "$au_dest")" dist
+          ditto "$vst3" "$vst3_dest"
+          ditto "$au" "$au_dest"
+          for bundle in "$vst3_dest" "$au_dest"; do
+            codesign --force --sign - "$bundle"
+            codesign --verify --strict "$bundle"
+          done
+
+          pkgbuild --analyze --root "$root" build/pkg-components.plist
+          python3 - build/pkg-components.plist <<'PY'
+          import pathlib
+          import plistlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          components = plistlib.loads(path.read_bytes())
+          for component in components:
+              component["BundleIsRelocatable"] = False
+          path.write_bytes(plistlib.dumps(components))
+          PY
+          pkgbuild --root "$root" --component-plist build/pkg-components.plist \
+            --identifier com.gangsaudio.gangsclipper.installer \
+            --version "$(cat build/package-version.txt)" --install-location / "$installer"
+
+          pkgutil --payload-files "$installer" > build/pkg-payload.txt
+          grep -F 'Library/Audio/Plug-Ins/VST3/GANGS CLIPPER.vst3/Contents/Info.plist' build/pkg-payload.txt
+          grep -F 'Library/Audio/Plug-Ins/Components/GANGS CLIPPER.component/Contents/Info.plist' build/pkg-payload.txt
+
+      - name: Upload GANGS_CLIPPER_Installer.pkg
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/GANGS_CLIPPER_Installer.pkg
+          archive: false
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64 (VST3)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build -A x64
+
+      - name: Build and check curve
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Build and verify Windows ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = 'build/GangsClipper_artefacts/Release/VST3/GANGS CLIPPER.vst3'
+          $binary = 'Contents/x86_64-win/GANGS CLIPPER.vst3'
+          $manifest = 'Contents/Resources/moduleinfo.json'
+          $zip = 'dist/GANGS_CLIPPER_Windows.zip'
+          if (!(Test-Path -LiteralPath (Join-Path $bundle $binary) -PathType Leaf)) {
+            throw 'The VST3 x64 binary is missing.'
+          }
+          if (!(Test-Path -LiteralPath (Join-Path $bundle $manifest) -PathType Leaf)) {
+            throw 'The VST3 manifest is missing.'
+          }
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -LiteralPath $bundle -DestinationPath $zip
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $zip).Path)
+          try {
+            $entries = $archive.Entries.FullName.Replace('\', '/')
+            foreach ($file in @($binary, $manifest)) {
+              if ($entries -cnotcontains "GANGS CLIPPER.vst3/$file") {
+                throw "The ZIP is missing $file."
+              }
+            }
+          } finally {
+            $archive.Dispose()
+          }
+
+      - name: Upload GANGS_CLIPPER_Windows.zip
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/GANGS_CLIPPER_Windows.zip
+          archive: false
+          if-no-files-found: error
