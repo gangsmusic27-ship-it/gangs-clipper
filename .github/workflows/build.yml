@@ -9,7 +9,7 @@ permissions:
 jobs:
   macos:
     name: macOS Universal (VST3 + AU)
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 35
     steps:
       - name: Check out sources
