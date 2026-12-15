@@ -24,6 +24,8 @@ juce::Image artwork (const void* data, int size)
 
 void drawArtwork (juce::Graphics& g, const juce::Image& image, juce::Rectangle<float> area)
 {
+    juce::Graphics::ScopedSaveState state (g);
+    g.setOpacity (1.0f);
     g.drawImage (image, area, juce::RectanglePlacement::centred);
 }
 
@@ -148,14 +150,18 @@ public:
         clipping.addRoundedRectangle (glass, 48.5f);
         g.reduceClipRegion (clipping);
 
-        auto haze = juce::ColourGradient (starlight.withAlpha (0.044f + 0.063f * levels[3]),
-                                         576.0f, 254.0f, starlight.withAlpha (0.0f),
-                                         813.0f + 52.0f * levels[0], 254.0f, true);
-        haze.addColour (0.32, starlight.withAlpha (0.03f + 0.025f * levels[1]));
-        haze.addColour (0.73, starlight.withAlpha (0.012f));
-        g.setGradientFill (haze);
-        g.fillEllipse (360.0f, 179.0f - 13.0f * levels[0],
-                       435.0f + 63.0f * levels[0], 161.0f + 29.0f * levels[0]);
+        {
+            juce::Graphics::ScopedSaveState hazeState (g);
+            const auto radius = 219.0f + 42.0f * levels[0];
+            auto haze = juce::ColourGradient (starlight.withAlpha (0.044f + 0.063f * levels[3]),
+                                              0.0f, 0.0f, starlight.withAlpha (0.0f), radius, 0.0f, true);
+            haze.addColour (0.32, starlight.withAlpha (0.03f + 0.025f * levels[1]));
+            haze.addColour (0.73, starlight.withAlpha (0.012f));
+            g.addTransform (juce::AffineTransform::scale (1.0f, 0.34f)
+                                              .rotated (toRadians (-12.0f)).translated (576.0f, 254.0f));
+            g.setGradientFill (haze);
+            g.fillEllipse (-radius, -radius, radius * 2.0f, radius * 2.0f);
+        }
 
         for (const auto& star : farStars)
         {
