@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -44,12 +45,18 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    // The editor is the only consumer. The audio callback only writes completed output.
+    void setVisualiserActive (bool active) noexcept;
+    int readVisualiserSamples (float* left, float* right, int capacity) noexcept;
+    double getVisualiserSampleRate() const noexcept;
+
     juce::AudioProcessorValueTreeState parameters;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void process (juce::AudioBuffer<float>&, bool bypassed);
     void processChunk (juce::dsp::AudioBlock<float> block);
+    void pushVisualiserAudio (const juce::AudioBuffer<float>& buffer) noexcept;
 
     std::atomic<float>* const thresholdParameter;
     std::atomic<float>* const postGainParameter;
@@ -70,6 +77,13 @@ private:
     juce::SmoothedValue<float> mix;
     juce::SmoothedValue<float> oversamplingBlend;
     juce::SmoothedValue<float> bypassBlend;
+
+    static constexpr int visualiserCapacity = 16384;
+    juce::AbstractFifo visualiserFifo { visualiserCapacity };
+    std::array<float, visualiserCapacity> visualiserLeft {};
+    std::array<float, visualiserCapacity> visualiserRight {};
+    std::atomic<bool> visualiserActive { false };
+    std::atomic<double> visualiserSampleRate { 0.0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GangsClipperAudioProcessor)
 };

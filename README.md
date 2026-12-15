@@ -24,7 +24,8 @@ Descomprime `GANGS_CLIPPER_Repositorio.zip` o abre la carpeta de fuentes `GANGS 
 | `Source/PluginProcessor.h` | Declaración del procesador |
 | `Source/PluginProcessor.cpp` | DSP, parámetros y guardado de estado |
 | `Source/PluginEditor.h` | Declaración del editor |
-| `Source/PluginEditor.cpp` | Perillas, botón 4x y gráfico |
+| `Source/PluginEditor.cpp` | Perillas, botón 4x y visualizador de audio |
+| `Assets/*.png` | Panel, perillas, logo y tipografía rasterizada. Conserva los nombres de los archivos del ZIP. |
 | `Tests/CurveChecks.cpp` | Pruebas numéricas de la curva |
 | `README.md` | Esta guía |
 | `.github/workflows/build.yml` | Compilación y empaquetado en GitHub Actions |
@@ -52,10 +53,12 @@ Vuelve a abrir tu DAW y escanea los plugins. En FL Studio ve a **Options → Man
 | --- | --- | --- |
 | **Threshold** | −20 a 0 dB | −2,14 dB |
 | **Post Gain** | −12 a +12 dB, aplicado a la señal procesada | 0 dB |
-| **Mix** | 0 % dry a 100 % wet, mezcla lineal | 100 % |
+| **Mix** | 0 % dry a 100 % wet, mezcla lineal en los parámetros del DAW | 100 % |
 | **Oversampling 4x** | Activa el procesamiento del recorte a 4× | Desactivado |
 
-Con **4x desactivado**, la curva pasa las muestras por debajo del umbral sin modificar su amplitud y reduce los picos por encima con una rodilla exponencial y un techo previo a Post Gain de 0 dBFS. El umbral se aproxima al paso más cercano de `1/128`, con un máximo de `127/128`. El gráfico muestra la transferencia estática, incluida la ganancia posterior y la mezcla. La fórmula y los pasos siguen mediciones públicas de Fruity Soft Clipper. La equivalencia muestra a muestra con una versión concreta de FL Studio queda pendiente de verificar con sus propios renders. [Manual de Image-Line](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Fruity%20Soft%20Clipper.htm) · [Medición publicada](https://gearspace.com/threads/measured-the-fruity-soft-clipper-its-a-closed-form-waveshaper-and-its-aliasing-is-worse-than-i-expected.1468361/)
+La interfaz muestra **Threshold**, **Post Gain** y el interruptor **4x**. La galaxia toma la señal de salida y suma la energía de ambos canales por banda. Los graves expanden la nube, los medios dan volumen a los brazos y los agudos iluminan los destellos. El título es un gráfico trazado con Moderniz. Las etiquetas usan una condensada libre de estilo similar al Impact de la maqueta. [Moderniz, nota del autor](https://www.dafont.com/moderniz.font) · [Impact, nota del autor](https://www.dafont.com/impact.font)
+
+Con **4x desactivado**, la curva pasa las muestras por debajo del umbral sin modificar su amplitud y reduce los picos por encima con una rodilla exponencial y un techo previo a Post Gain de 0 dBFS. El umbral se aproxima al paso más cercano de `1/128`, con un máximo de `127/128`. La fórmula y los pasos siguen mediciones públicas de Fruity Soft Clipper. La equivalencia muestra a muestra con una versión concreta de FL Studio queda pendiente de verificar con sus propios renders. [Manual de Image-Line](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Fruity%20Soft%20Clipper.htm) · [Medición publicada](https://gearspace.com/threads/measured-the-fruity-soft-clipper-its-a-closed-form-waveshaper-and-its-aliasing-is-worse-than-i-expected.1468361/)
 
 El plugin procesa cada canal por separado con la misma curva y los mismos filtros. El modo 4x emplea FIR y filtra la corrección no lineal. El procesador mantiene ambas rutas en marcha para cambiar de modo con un fundido breve y reporta la misma latencia al DAW en ambos modos. **Post Gain** puede llevar la salida por encima de 0 dBFS. [Oversampling en JUCE](https://docs.juce.com/master/classjuce_1_1dsp_1_1Oversampling.html)
 

@@ -5,7 +5,7 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 endif()
 
-project(GangsClipper VERSION 1.0.0 LANGUAGES C CXX)
+project(GangsClipper VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,19 @@ FetchContent_Declare(JUCE
     GIT_TAG 8.0.18-security
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
+
+juce_add_binary_data(GangsClipperArtwork
+    HEADER_NAME GangsClipperArtwork.h
+    NAMESPACE GangsClipperArtwork
+    SOURCES
+        Assets/PanelShell.png
+        Assets/ChromeKnob.png
+        Assets/BrandLogo.png
+        Assets/TitleModerniz.png
+        Assets/ThresholdLabel.png
+        Assets/PostGainLabel.png
+        Assets/UnitsLabel.png
+        Assets/OversamplingLabel.png)
 
 set(plugin_formats VST3)
 if(APPLE)
@@ -68,6 +81,7 @@ target_compile_definitions(GangsClipper PUBLIC
 
 target_link_libraries(GangsClipper
     PRIVATE
+        GangsClipperArtwork
         juce::juce_audio_processors
         juce::juce_dsp
     PUBLIC

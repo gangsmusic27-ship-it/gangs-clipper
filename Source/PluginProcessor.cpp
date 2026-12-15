@@ -81,10 +81,12 @@ void GangsClipperAudioProcessor::prepareToPlay (double sampleRate, int samplesPe
     oversamplingBlend.setCurrentAndTargetValue (oversamplingParameter->load (std::memory_order_relaxed));
     bypassBlend.setCurrentAndTargetValue (1.0f);
     reset();
+    visualiserSampleRate.store (sampleRate, std::memory_order_release);
 }
 
 void GangsClipperAudioProcessor::releaseResources()
 {
+    visualiserSampleRate.store (0.0, std::memory_order_release);
     reset();
 }
 
@@ -147,6 +149,68 @@ void GangsClipperAudioProcessor::process (juce::AudioBuffer<float>& buffer, bool
     const auto chunkSize = static_cast<size_t> (maximumBlockSize);
     for (size_t offset = 0; offset < block.getNumSamples(); offset += chunkSize)
         processChunk (block.getSubBlock (offset, juce::jmin (chunkSize, block.getNumSamples() - offset)));
+
+    if (visualiserActive.load (std::memory_order_acquire))
+        pushVisualiserAudio (buffer);
+}
+
+void GangsClipperAudioProcessor::setVisualiserActive (bool active) noexcept
+{
+    if (active)
+        visualiserFifo.finishedRead (visualiserFifo.getNumReady());
+
+    visualiserActive.store (active, std::memory_order_release);
+}
+
+double GangsClipperAudioProcessor::getVisualiserSampleRate() const noexcept
+{
+    return visualiserSampleRate.load (std::memory_order_acquire);
+}
+
+int GangsClipperAudioProcessor::readVisualiserSamples (float* left, float* right, int capacity) noexcept
+{
+    const auto reader = visualiserFifo.read (visualiserFifo.getNumReady());
+    const auto available = reader.blockSize1 + reader.blockSize2;
+    const auto copyCount = juce::jlimit (0, available, capacity);
+    const auto skip = available - copyCount;
+    const auto skipFirst = juce::jmin (skip, reader.blockSize1);
+    const auto firstCount = reader.blockSize1 - skipFirst;
+    const auto secondCount = copyCount - firstCount;
+    const auto copy = [this, left, right] (int start, int target, int size)
+    {
+        if (size > 0)
+        {
+            juce::FloatVectorOperations::copy (left + target, visualiserLeft.data() + start, size);
+            juce::FloatVectorOperations::copy (right + target, visualiserRight.data() + start, size);
+        }
+    };
+
+    copy (reader.startIndex1 + skipFirst, 0, firstCount);
+    copy (reader.startIndex2 + skip - skipFirst, firstCount, secondCount);
+    return copyCount;
+}
+
+void GangsClipperAudioProcessor::pushVisualiserAudio (const juce::AudioBuffer<float>& buffer) noexcept
+{
+    if (buffer.getNumChannels() == 0)
+        return;
+
+    const auto samples = buffer.getNumSamples();
+    const auto writer = visualiserFifo.write (samples);
+    const auto newestStart = samples - writer.blockSize1 - writer.blockSize2;
+    const auto* left = buffer.getReadPointer (0);
+    const auto* right = buffer.getNumChannels() > 1 ? buffer.getReadPointer (1) : left;
+    const auto copy = [this, left, right] (int source, int start, int size)
+    {
+        if (size > 0)
+        {
+            juce::FloatVectorOperations::copy (visualiserLeft.data() + start, left + source, size);
+            juce::FloatVectorOperations::copy (visualiserRight.data() + start, right + source, size);
+        }
+    };
+
+    copy (newestStart, writer.startIndex1, writer.blockSize1);
+    copy (newestStart + writer.blockSize1, writer.startIndex2, writer.blockSize2);
 }
 
 void GangsClipperAudioProcessor::processChunk (juce::dsp::AudioBlock<float> block)
